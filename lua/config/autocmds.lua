@@ -54,6 +54,16 @@ vim.api.nvim_create_autocmd("FileType", {
     -- <localleader>s* = citations, sitting beside VimTeX's <localleader>l* namespace
     vim.keymap.set("n", "<localleader>sz", "<cmd>Telescope zotero<cr>", { buffer = buf, desc = "Cite from Zotero" })
     vim.keymap.set("n", "<localleader>sb", "<cmd>Telescope bibtex<cr>", { buffer = buf, desc = "Cite from .bib" })
+
+    vim.keymap.set("n", "<localleader>w", "<cmd>VimtexCountWords<cr>", { buffer = buf, desc = "Word count" })
+
+    -- LazyVim's wrap_spell autocmd covers plaintex/markdown but not `tex`.
+    vim.opt_local.spell = true
+    vim.opt_local.spelllang = { "en" }
+
+    -- latexindent takes ~5s on the larger model files, so a 5s block on every
+    -- save is not worth it. Format on demand with <leader>cf instead.
+    vim.b[buf].autoformat = false
   end,
 })
 
