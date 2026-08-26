@@ -50,6 +50,10 @@ vim.api.nvim_create_autocmd("FileType", {
     -- VISUAL MODE: Wrap selection using <localleader>
     vim.keymap.set("v", "<localleader>b", 'c\\textbf{<C-R>"}<Esc>', { buffer = buf, desc = "Make selection bold" })
     vim.keymap.set("v", "<localleader>i", 'c\\textit{<C-R>"}<Esc>', { buffer = buf, desc = "Make selection italic" })
+
+    -- <localleader>s* = citations, sitting beside VimTeX's <localleader>l* namespace
+    vim.keymap.set("n", "<localleader>sz", "<cmd>Telescope zotero<cr>", { buffer = buf, desc = "Cite from Zotero" })
+    vim.keymap.set("n", "<localleader>sb", "<cmd>Telescope bibtex<cr>", { buffer = buf, desc = "Cite from .bib" })
   end,
 })
 
