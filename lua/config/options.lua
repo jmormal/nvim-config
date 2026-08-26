@@ -3,4 +3,4 @@
 -- Add any additional options here
 vim.opt.relativenumber = true
 -- set the local leader to Backslash
-vim.g.maplocalleader = "\\"
+vim.g.maplocalleader = "º"
