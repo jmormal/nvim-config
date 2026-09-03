@@ -85,13 +85,43 @@ local function reposition()
     return
   end
 
-  local target = math.floor(vim.api.nvim_win_get_height(0) * ratio) + 1
-  local delta = vim.fn.winline() - target
+  local height = vim.api.nvim_win_get_height(0)
+  local target = math.floor(height * ratio) + 1
 
-  if delta > 0 then
-    vim.cmd(("normal! %d\5"):format(delta))
-  elseif delta < 0 then
-    vim.cmd(("normal! %d\25"):format(-delta))
+  -- Scrolling must never go through `normal! <C-e>` / `<C-y>`: `:normal!` from
+  -- a CursorMovedI autocmd briefly leaves insert mode, which clamps the cursor
+  -- off the one-past-end-of-line column that only insert mode can hold, so `a`
+  -- on the last character landed *before* it. Moving the viewport with
+  -- `winrestview` touches neither the cursor nor the mode.
+  --
+  -- Step one buffer line at a time and re-measure, rather than computing a
+  -- topline in one shot: `winline()` counts SCREEN rows while `topline` counts
+  -- BUFFER lines, and with `wrap` on those are different units -- a line that
+  -- folds into four rows makes `topline + delta` overshoot fourfold, which
+  -- parked the cursor near the bottom of the window and thrashed the view near
+  -- the end of the file. Bail out as soon as a step stops closing the gap, so
+  -- a line taller than the remaining distance settles on the nearest reachable
+  -- row instead of oscillating past the target forever.
+  local best = math.abs(vim.fn.winline() - target)
+  for _ = 1, height do
+    if best == 0 then
+      break
+    end
+    local topline = vim.fn.line("w0")
+    local want = vim.fn.winline() > target and topline + 1 or topline - 1
+    if want < 1 then
+      break
+    end
+    vim.fn.winrestview({ topline = want })
+    if vim.fn.line("w0") == topline then
+      break -- viewport refused to move: already at the start or end of the buffer
+    end
+    local delta = math.abs(vim.fn.winline() - target)
+    if delta >= best then
+      vim.fn.winrestview({ topline = topline }) -- that step overshot; undo it
+      break
+    end
+    best = delta
   end
 end
 

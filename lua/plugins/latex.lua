@@ -77,4 +77,50 @@ return {
       },
     },
   },
+
+  -- 4. Completion. Two problems conspired to make `\ac{` useless:
+  --
+  -- (a) The `lang.julia` extra registers `latex_symbols` (cmp-latex-symbols via
+  --     blink.compat) as a *global* blink source. It answers with ~200 unicode
+  --     symbol entries regardless of context, so `\ac{` drowned the three real
+  --     acronyms under `\acute`, `\acwopencirclearrow`, ... Gate it on being in
+  --     a `\command` context, which is the only place symbol completion makes
+  --     sense; argument lists (`\ac{`, `\cite{`, `\ref{`) are left to texlab.
+  --
+  -- (b) VimTeX exposes its completion through `omnifunc`, and blink does not
+  --     read omnifunc unless the `omni` source is enabled. Adding it for tex
+  --     brings back command completion from the packages the root document
+  --     loads -- `\ac`, `\acs`, `\acl`, `\acf`, `\acp` for the `acronym`
+  --     package here -- alongside texlab's LSP items.
+  --
+  -- The acronym *keys* themselves come from texlab, which parses `\acro{}` /
+  -- `\acrodef{}` / `\newacronym{}`. VimTeX's own glossary completer only knows
+  -- the glossaries-package macros, so it contributes nothing at `\ac{`.
+  {
+    "saghen/blink.cmp",
+    optional = true,
+    opts = {
+      sources = {
+        per_filetype = {
+          tex = { inherit_defaults = true, "omni" },
+          plaintex = { inherit_defaults = true, "omni" },
+        },
+        providers = {
+          omni = { name = "VimTeX" },
+          latex_symbols = {
+            -- Off entirely in LaTeX: texlab and VimTeX already complete LaTeX
+            -- commands, package-aware, so the symbol list only buries them.
+            enabled = function()
+              return not vim.tbl_contains({ "tex", "plaintex" }, vim.bo.filetype)
+            end,
+            -- Elsewhere (julia, markdown, ...) keep it, but only while typing
+            -- a `\command` -- it otherwise leaks into every other buffer too.
+            should_show_items = function(ctx)
+              return ctx.line:sub(1, ctx.cursor[2]):match("\\%a*$") ~= nil
+            end,
+          },
+        },
+      },
+    },
+  },
 }
