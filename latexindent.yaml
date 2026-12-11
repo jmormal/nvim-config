@@ -1,0 +1,26 @@
+# Settings for latexindent, passed via `-l` from lua/plugins/latex.lua.
+# One sentence per line: clean git diffs, short lines, LaTeX ignores single
+# line breaks so the PDF is unchanged. Only a blank line starts a paragraph.
+modifyLineBreaks:
+  oneSentencePerLine:
+    manipulateSentences: 1
+    removeSentenceLineBreaks: 1
+
+# latexindent's default sentence-end rule, plus common academic abbreviations
+# (et al., Fig., Eq., Sec., Tab., vs., cf., resp., Ref.) so they don't split a
+# sentence. `\b` keeps words like "optimal." or "total." ending sentences.
+fineTuning:
+  modifyLineBreaks:
+    betterFullStop: |-
+      (?x)
+      (?:\.\)(?!\h*[a-z]))
+      |
+      (?:
+        (?<!
+          (?:[eE]\.[gG])|(?:[iI]\.[eE])|(?:etc)|(?:[wW]\.[rR]\.[tT])
+          |(?:\bal)|(?:\b[Ff]ig)|(?:\b[Ee]qs?)|(?:\b[Ss]ec)|(?:\b[Tt]ab)
+          |(?:\bvs)|(?:\bcf)|(?:\bresp)|(?:\b[Rr]ef)
+        )
+      )
+      \.
+      (?!(?:[a-zA-Z0-9-~,]|\),|\)\.))

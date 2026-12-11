@@ -159,4 +159,124 @@ function M.dedupe(path)
   return dups
 end
 
+-- Zotero item types and field names -> biblatex. The plugin's own formatter
+-- writes Zotero's names verbatim (@journalArticle, publicationTitle, ...),
+-- which biber does not recognise.
+local TYPES = {
+  journalArticle = "article",
+  magazineArticle = "article",
+  newspaperArticle = "article",
+  book = "book",
+  bookSection = "incollection",
+  conferencePaper = "inproceedings",
+  thesis = "thesis",
+  report = "report",
+  manuscript = "unpublished",
+  patent = "patent",
+  dataset = "dataset",
+  computerProgram = "software",
+  webpage = "online",
+  blogPost = "online",
+  preprint = "online",
+}
+
+-- Zotero field -> biblatex field, in the order they are written.
+-- `publicationTitle` is resolved per type in `container_field`.
+local FIELDS = {
+  { "title", "title" },
+  { "publicationTitle", false },
+  { "bookTitle", "booktitle" },
+  { "proceedingsTitle", "booktitle" },
+  { "conferenceName", "eventtitle" },
+  { "websiteTitle", "journal" },
+  { "edition", "edition" },
+  { "series", "series" },
+  { "volume", "volume" },
+  { "issue", "number" },
+  { "reportNumber", "number" },
+  { "pages", "pages" },
+  { "publisher", "publisher" },
+  { "institution", "institution" },
+  { "university", "institution" },
+  { "place", "location" },
+  { "thesisType", "type" },
+  { "reportType", "type" },
+  { "repository", "eprinttype" },
+  { "archiveID", "eprint" },
+  { "ISBN", "isbn" },
+  { "ISSN", "issn" },
+}
+
+local function container_field(btype)
+  if btype == "incollection" or btype == "inproceedings" then
+    return "booktitle"
+  end
+  return "journal"
+end
+
+-- Escape the characters that break when biblatex typesets a field.
+local function escape(v)
+  return (v:gsub("([^\\])([&%%#])", "%1\\%2"):gsub("^([&%%#])", "\\%1"))
+end
+
+local function names(creators, role)
+  local out = {}
+  for _, c in ipairs(creators or {}) do
+    if (c.creatorType or "author") == role then
+      local last, first = c.lastName or "", c.firstName or ""
+      -- Single-field names (institutions) are braced so biber keeps them whole.
+      out[#out + 1] = first == "" and ("{" .. last .. "}") or (last .. ", " .. first)
+    end
+  end
+  return #out > 0 and table.concat(out, " and ") or nil
+end
+
+--- Format a telescope-zotero entry as a biblatex entry. Drop-in replacement
+--- for `require("zotero.bib").entry_to_bib_entry`.
+---@param entry table telescope entry; the Zotero item is `entry.value`
+---@return string
+function M.from_zotero(entry)
+  local item = entry.value
+  local btype = TYPES[item.itemType] or "misc"
+  local fields = {}
+  local function add(k, v)
+    if v and v ~= "" then
+      fields[#fields + 1] = { k, v }
+    end
+  end
+
+  add("author", names(item.creators, "author"))
+  add("editor", names(item.creators, "editor"))
+  for _, f in ipairs(FIELDS) do
+    local v = item[f[1]]
+    if v then
+      if f[1] == "pages" then
+        v = v:gsub("%s*[-–]+%s*", "--")
+      end
+      add(f[2] or container_field(btype), escape(v))
+    end
+  end
+  -- Zotero stores dates as "YYYY-MM-DD original", with 00 for unknown parts.
+  add("year", (item.date or ""):match("^(%d%d%d%d)"))
+  add("doi", item.DOI)
+  -- Scopus/publisher landing pages are noise once there is a DOI.
+  if not item.DOI then
+    add("url", item.url)
+  end
+  if item.abstractNote then
+    add("abstract", escape(item.abstractNote))
+  end
+
+  local width = 0
+  for _, kv in ipairs(fields) do
+    width = math.max(width, #kv[1])
+  end
+  local lines = { ("\n@%s{%s,"):format(btype, item.citekey or "") }
+  for _, kv in ipairs(fields) do
+    lines[#lines + 1] = ("  %-" .. width .. "s = {%s},"):format(kv[1], kv[2])
+  end
+  lines[#lines + 1] = "}\n"
+  return table.concat(lines, "\n")
+end
+
 return M

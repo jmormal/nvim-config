@@ -53,6 +53,12 @@ return {
         tex = { "latexindent" },
         plaintex = { "latexindent" },
       },
+      -- `-m` + latexindent.yaml (next to init.lua): one sentence per line.
+      formatters = {
+        latexindent = {
+          prepend_args = { "-m", "-g=/dev/null", "-l=" .. vim.fn.stdpath("config") .. "/latexindent.yaml" },
+        },
+      },
     },
   },
 

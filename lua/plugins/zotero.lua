@@ -25,6 +25,10 @@ return {
         end
       end
 
+      -- The plugin looks this up on the module at call time, so replacing it
+      -- here makes every append write biblatex instead of Zotero's own names.
+      zbib.entry_to_bib_entry = bibutils.from_zotero
+
       local cite = function(citekey)
         return "\\cite{" .. citekey .. "}"
       end

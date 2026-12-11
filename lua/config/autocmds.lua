@@ -67,6 +67,14 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "markdown",
+  desc = "Spell check markdown in English and Spanish",
+  callback = function()
+    vim.opt_local.spelllang = { "en", "es" }
+  end,
+})
+
 local ratio = 0.25
 local skip_filetypes = { "lua", "typescript" }
 
@@ -75,57 +83,41 @@ local M = { enabled = true }
 vim.opt.scrolloff = 0
 
 local function reposition()
-  if not M.enabled then
+  if not M.enabled or vim.bo.buftype ~= "" or vim.tbl_contains(skip_filetypes, vim.bo.filetype) then
     return
   end
-  if vim.tbl_contains(skip_filetypes, vim.bo.filetype) then
+  -- WinResized also fires in insert mode (e.g. when blink's completion menu
+  -- resizes), and running `normal! <C-e>` there knocks the cursor back one
+  -- column, so the next typed char lands to the right of it.
+  if vim.api.nvim_get_mode().mode:match("^[iRct]") then
     return
   end
-  if vim.bo.buftype ~= "" then
-    return
-  end
-
+  -- A "zz at 25%": scroll by however many screen rows the cursor is away from
+  -- the target row. 'smoothscroll' makes <C-e>/<C-y> move one screen row even
+  -- inside a wrapped line, so this anchors the row the cursor is on -- not the
+  -- start of its line, which pushed the cursor off screen in long paragraphs.
+  vim.wo.smoothscroll = true
+  local target = math.floor(vim.api.nvim_win_get_height(0) * ratio) + 1
+  local delta = vim.fn.winline() - target
+  -- Nvim always draws a line taller than the window from the top, so nothing
+  -- above it can be scrolled into view; a <C-y> past its first row instead
+  -- kicks the cursor onto the previous line. Only scroll back the rows of
+  -- this line that are hidden above the window.
+  local lnum = vim.fn.line(".")
   local height = vim.api.nvim_win_get_height(0)
-  local target = math.floor(height * ratio) + 1
-
-  -- Scrolling must never go through `normal! <C-e>` / `<C-y>`: `:normal!` from
-  -- a CursorMovedI autocmd briefly leaves insert mode, which clamps the cursor
-  -- off the one-past-end-of-line column that only insert mode can hold, so `a`
-  -- on the last character landed *before* it. Moving the viewport with
-  -- `winrestview` touches neither the cursor nor the mode.
-  --
-  -- Step one buffer line at a time and re-measure, rather than computing a
-  -- topline in one shot: `winline()` counts SCREEN rows while `topline` counts
-  -- BUFFER lines, and with `wrap` on those are different units -- a line that
-  -- folds into four rows makes `topline + delta` overshoot fourfold, which
-  -- parked the cursor near the bottom of the window and thrashed the view near
-  -- the end of the file. Bail out as soon as a step stops closing the gap, so
-  -- a line taller than the remaining distance settles on the nearest reachable
-  -- row instead of oscillating past the target forever.
-  local best = math.abs(vim.fn.winline() - target)
-  for _ = 1, height do
-    if best == 0 then
-      break
-    end
-    local topline = vim.fn.line("w0")
-    local want = vim.fn.winline() > target and topline + 1 or topline - 1
-    if want < 1 then
-      break
-    end
-    vim.fn.winrestview({ topline = want })
-    if vim.fn.line("w0") == topline then
-      break -- viewport refused to move: already at the start or end of the buffer
-    end
-    local delta = math.abs(vim.fn.winline() - target)
-    if delta >= best then
-      vim.fn.winrestview({ topline = topline }) -- that step overshot; undo it
-      break
-    end
-    best = delta
+  if delta < 0 and vim.api.nvim_win_text_height(0, { start_row = lnum - 1, end_row = lnum - 1 }).all >= height then
+    local width = vim.api.nvim_win_get_width(0) - vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].textoff
+    local hidden = vim.fn.line("w0") == lnum and math.floor(vim.fn.winsaveview().skipcol / width) or 0
+    delta = math.max(delta, -hidden)
+  end
+  if delta ~= 0 then
+    pcall(vim.cmd, "normal! " .. math.abs(delta) .. vim.keycode(delta > 0 and "<C-e>" or "<C-y>"))
   end
 end
 
-vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
+-- Normal/visual mode only: scrolling while typing is what made `a` and the
+-- end of wrapped lines jump. The view catches up when you leave insert mode.
+vim.api.nvim_create_autocmd({ "CursorMoved", "InsertLeave", "BufWinEnter", "WinResized" }, {
   group = vim.api.nvim_create_augroup("stay_at_ratio", { clear = true }),
   callback = reposition,
 })
